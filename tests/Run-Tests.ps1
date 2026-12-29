@@ -119,7 +119,7 @@ function Read-Lock([string]$Project) {
 }
 
 # Cria remoto bare, clone de trabalho (seed) e clone do usuário (catalog) com a versão atual do repositório.
-function New-Env([string]$Name) {
+function New-Env([string]$Name, [scriptblock]$PrepareSeed) {
     $base = New-TempDir $Name
     $seed = Join-Path $base 'seed'
     $remote = Join-Path $base 'remote.git'
@@ -128,6 +128,7 @@ function New-Env([string]$Name) {
     foreach ($item in 'VERSION', 'CHANGELOG.md', 'README.md', 'copilot-agents.ps1', '.gitattributes', 'templates') {
         Copy-Item -LiteralPath (Join-Path $RepoRoot $item) -Destination $seed -Recurse -Force
     }
+    if ($PrepareSeed) { & $PrepareSeed $seed }
     Invoke-Native 'git' @('init', '-q', '--bare', '-b', 'main', $remote)
     Invoke-Native 'git' @('init', '-q', '-b', 'main', $seed)
     Invoke-GitT $seed @('add', '-A')
@@ -343,7 +344,18 @@ try {
     Assert-True ($r.Code -eq 0 -and -not (Test-Path (Join-Path $TempRoot 'fora.agent.md'))) 'install ignora lock inválido e não grava fora do projeto' $r.Out
 
     Write-Section '6, 7, 8 e 5. Atualização com remoto local simulado'
-    $envU = New-Env 'u'
+    $envU = New-Env 'u' {
+        param($seed)
+        Write-TextFile (Join-Path $seed 'VERSION') "1.1.0`n"
+        $changelog = Join-Path $seed 'CHANGELOG.md'
+        $text = [IO.File]::ReadAllText($changelog, $Utf8)
+        Write-TextFile $changelog ($text -replace '(?ms)^## \[1\.2\.0\].*?(?=^## \[)', '')
+        foreach ($a in $AgentNames) {
+            $path = Join-Path $seed "templates\agents\$a.agent.md"
+            $text = [IO.File]::ReadAllText($path, $Utf8)
+            Write-TextFile $path ($text -replace '(?ms)^## Formato da resposta\r?\n.*?(?=^## |\z)', '')
+        }
+    }
     $catU = $envU.Catalog
     $projU = New-TempDir 'proj-update'
     $projSub = New-TempDir 'proj-update-subset'
@@ -373,8 +385,7 @@ try {
 
     Publish-RemoteVersion $envU '1.2.0' {
         param($seed)
-        Add-Line (Join-Path $seed 'templates\agents\po.agent.md') 'Linha adicionada na versão 1.2.0.'
-        Add-Line (Join-Path $seed 'templates\agents\tl.agent.md') 'Linha adicionada na versão 1.2.0.'
+        Copy-Item -Path (Join-Path $RepoRoot 'templates\agents\*.agent.md') -Destination (Join-Path $seed 'templates\agents') -Force
         Add-Line (Join-Path $seed 'templates\memoria\negocio.md') '## Seção nova do modelo'
         Add-Line (Join-Path $seed 'templates\documentacao\negocio\regras-de-negocio.md') '## Seção nova do modelo'
         Write-TextFile (Join-Path $seed 'templates\prompts\novo-comando.prompt.md') "---`nname: novo-comando`ndescription: Comando novo de teste`nagent: po`n---`nCorpo do comando novo.`n"
@@ -397,10 +408,14 @@ try {
     Assert-True ($r.Code -eq 4 -and (Test-SameSnapshot $snapU (Get-Snapshot $projU))) 'sem resposta equivale a recusa'
 
     $lockBefore = Read-Lock $projU
+    Assert-Equal '1.1.0' $lockBefore.version 'projeto instalado na versão anterior'
+    Assert-True ([IO.File]::ReadAllText((Join-Path $projU '.github\agents\po.agent.md'), $Utf8) -notmatch '(?m)^## Formato da resposta$') 'perfil instalado ainda não tem o formato novo'
     $r = Invoke-Ca $catU @('update', '-Project', $projU) @('s')
     Assert-Equal 0 $r.Code 'update aceito retorna 0' $r.Out
     Assert-Equal $remoteHead (Get-GitText $catU @('rev-parse', 'HEAD')) 'clone avançado por fast-forward até a revisão aprovada'
-    Assert-Equal (Get-Sha (Join-Path $envU.Seed 'templates\agents\po.agent.md')) (Get-Sha (Join-Path $projU '.github\agents\po.agent.md')) 'perfil gerenciado atualizado'
+    foreach ($a in $AgentNames) {
+        Assert-Equal (Get-Sha (Join-Path $RepoRoot "templates\agents\$a.agent.md")) (Get-Sha (Join-Path $projU ".github\agents\$a.agent.md")) "update aplica o novo perfil $a"
+    }
     Assert-True (Test-Path (Join-Path $projU '.github\prompts\novo-comando.prompt.md')) 'prompt novo do catálogo criado'
     Assert-Equal $negocioHash (Get-Sha $negocio) 'memória preenchida preservada no update'
     Assert-True (Test-Path (Join-Path $projU '.github\copilot-agents\memoria\estudos.md')) 'memória ausente criada no update'
@@ -411,7 +426,7 @@ try {
     Assert-True ($lockAfter.version -eq '1.2.0' -and $lockAfter.revision -eq $remoteHead) 'lock com nova versão e revisão'
     $changedOnly = $true
     foreach ($k in $snapU.Keys) {
-        $isManaged = $k -match '^\.github\\(agents\\(po|tl)\.agent\.md|copilot-agents\\copilot-agents\.lock\.json)$'
+        $isManaged = $k -eq $LockRel -or $k -match '^\.github\\agents\\(analista|dev-backend|dev-frontend|documentador|po|qa|tl)\.agent\.md$'
         $now = (Get-Snapshot $projU)[$k]
         if (-not $isManaged -and $now -ne $snapU[$k]) { $changedOnly = $false }
     }
@@ -427,6 +442,7 @@ try {
     Assert-True ($r.Out -match 'não instalados' -and $r.Out -match 'documentador' -and $r.Out -match '-Agent ') 'update informa perfis do catálogo não instalados' $r.Out
     $r = Invoke-Ca $catU @('update', '-Project', $projSub, '-Yes')
     Assert-Equal 0 $r.Code 'update -Yes do subconjunto retorna 0' $r.Out
+    Assert-Equal (Get-Sha (Join-Path $RepoRoot 'templates\agents\po.agent.md')) (Get-Sha (Join-Path $projSub '.github\agents\po.agent.md')) 'update aplica o novo formato ao perfil selecionado'
     Assert-True (-not (Test-Path (Join-Path $projSub '.github\agents\tl.agent.md')) -and ((@((Read-Lock $projSub).agents)) -join ',') -eq 'po') 'update preserva o subconjunto instalado'
     Assert-True (-not (Test-Path (Join-Path $projSub 'docs'))) 'update sem documentador não cria docs/projeto'
 
@@ -489,6 +505,9 @@ try {
         Assert-True ($fm.Body.Length -lt 30000) "${a}: corpo abaixo de 30.000 caracteres"
         Assert-True ($fm.Body -match 'memoria/README\.md' -and $fm.Body -match '15 linhas' -and $fm.Body -match '300 linhas' -and $fm.Body -match 'dados pessoais') "${a}: regras de memória e privacidade"
         Assert-True ($fm.Body -notmatch 'runSubagent|#tool:agent') "${a}: sem delegação a subagentes"
+        $format = [regex]::Match($fm.Body, '(?ms)^## Formato da resposta\r?\n(.*?)(?=^## |\z)')
+        Assert-True ($format.Success -and $format.Groups[1].Value -match '1 ou 2 frases' -and
+            $format.Groups[1].Value -match 'caminho:linha' -and $format.Groups[1].Value -match 'Próximo passo:') "${a}: formato conciso com resultado, referências e próximo passo"
     }
     foreach ($a in 'dev-backend', 'dev-frontend') {
         $text = [IO.File]::ReadAllText((Join-Path $RepoRoot "templates\agents\$a.agent.md"), $Utf8)

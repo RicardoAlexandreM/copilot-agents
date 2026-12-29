@@ -1,6 +1,16 @@
 # Changelog
 
-Todas as mudanças relevantes do catálogo são registradas aqui. O projeto segue [versionamento semântico](https://semver.org/lang/pt-BR/): versão maior para mudanças incompatíveis no formato instalado, menor para novos perfis, comandos ou campos de memória e correção para ajustes de texto e correções.
+Todas as mudanças relevantes do catálogo são registradas aqui. O projeto segue [versionamento semântico](https://semver.org/lang/pt-BR/): versão maior para mudanças incompatíveis no formato instalado, menor para novos recursos do catálogo e correção para ajustes de texto e correções.
+
+## [1.2.0] - 2026-12-29
+
+### Adicionado
+
+- Seção `Formato da resposta` nos sete perfis: retorno conciso no chat, com resultado no início, evidências por `caminho:linha` e um formato próprio para cada papel.
+
+### Atualização
+
+- O `update` leva o novo formato aos perfis já instalados. Perfis com alterações locais continuam protegidos e só são substituídos com `-Force` e confirmação separada.
 
 ## [1.1.0] - 2026-12-29
 
@@ -20,6 +30,7 @@ Todas as mudanças relevantes do catálogo são registradas aqui. O projeto segu
 
 - Projetos instalados na versão 1.0.0 não recebem o novo perfil pelo `update`. Para adicioná-lo: `install -Project <caminho> -Agent documentador`.
 - O índice `memoria/README.md` existente não é sobrescrito; o `update` apenas informa que o modelo mudou e cria `documentacao.md` se ele não existir.
+
 ## [1.0.0] - 2026-12-28
 
 ### Adicionado

@@ -136,6 +136,7 @@ Um conflito é um arquivo do catálogo que já existia sem ser gerenciado ou que
 - O `update` não adota arquivos não gerenciados; para isso use `install -Force`.
 - O clone do catálogo precisa estar limpo, no branch `main` e apto a fast-forward. O script executa `git pull --ff-only`, confirma que o `HEAD` corresponde à revisão aprovada e só então chama o `copilot-agents.ps1` do próprio clone para aplicar o conteúdo dessa revisão. Nenhum script avulso é baixado e nenhum conteúdo remoto é executado diretamente.
 - O subconjunto de perfis instalado é preservado: perfis novos do catálogo (como o `documentador` para quem instalou a versão 1.0.0) são apenas listados, com o comando `install -Agent` para adicioná-los. Arquivos de memória ausentes são criados; mudanças nos modelos de memória são apenas informadas, sem alterar a memória existente.
+- A partir da versão 1.2.0, o `update` leva a seção `Formato da resposta` aos perfis gerenciados já instalados. Se você personalizou um perfil localmente, revise e incorpore as novas instruções sem sobrescrever sua personalização.
 - Conteúdo bloqueado não é registrado como aplicado: o arquivo continua aparecendo como `modificado` no `status` e o `update -Check` continua indicando a pendência.
 
 ### Segurança das operações de arquivo
@@ -166,10 +167,23 @@ Sem o ambiente Local, use o mesmo fluxo por conversa: selecione o agente no sele
 - Na análise, o diff desde o `Commit base` é examinado antes do restante.
 - Estudos existentes são reaproveitados antes de uma nova pesquisa.
 
+### Formato da resposta
+
+Cada perfil começa pelo resultado em 1 ou 2 frases, sem repetir o pedido nem narrar o processo. No chat, cita arquivos por `caminho:linha`, mostra só o que importa de comandos, logs e arquivos, sem colar saídas inteiras, e detalha apenas se solicitado. Quando há um encaminhamento, a última linha começa com `Próximo passo:`.
+
+| Perfil | Retorno no chat |
+|---|---|
+| Analista | Resumo, até 5 pontos-chave e fontes; detalhes ficam na memória |
+| PO | IDs e títulos dos itens criados ou alterados e critérios de aceite resumidos |
+| TL | Decisões e até 5 dos achados mais graves, com severidade, evidência e agente responsável |
+| Dev Back-end e Front-end | Arquivos alterados e resultado do build ou dos testes, só com falhas e totais |
+| QA | Aprovado ou reprovado, com achados por severidade |
+| Documentador | Páginas atualizadas em negócio e técnica, e pendências |
+
 ## Versionamento
 
 - `VERSION` contém a versão semântica do catálogo; `CHANGELOG.md` descreve cada versão.
-- Versão maior: mudanças incompatíveis no formato instalado. Menor: novos perfis, comandos ou seções de memória. Correção: ajustes de texto e correções.
+- Versão maior: mudanças incompatíveis no formato instalado. Menor: novos recursos do catálogo, como perfis, comandos, seções de memória ou formatos de resposta. Correção: ajustes de texto e correções.
 - O `update` mostra as notas do CHANGELOG posteriores à versão instalada.
 
 ## Extensão futura (Android e iOS)
@@ -182,7 +196,7 @@ O perfil `dev-frontend` cobre apenas web. Para apps móveis, adicione um perfil 
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\Run-Tests.ps1
 ```
 
-Os testes rodam em diretórios temporários, com um remoto Git local simulado, e cobrem instalação vazia e existente, memória estrutural, reinstalação idempotente, conflitos, preservação da memória e da documentação, `update -Check`, recusa e aceite, confirmação separada de `-Force`, nomes inválidos, escapes e junções, formato dos perfis e prompts e ausência de credenciais e dados pessoais. O registro do teste manual no VS Code está em [docs/teste-manual.md](docs/teste-manual.md).
+Os testes rodam em diretórios temporários, com um remoto Git local simulado, e cobrem instalação vazia e existente, memória estrutural, reinstalação idempotente, conflitos, preservação da memória e da documentação, `update -Check`, recusa e aceite, atualização dos perfis para o novo formato de resposta, confirmação separada de `-Force`, nomes inválidos, escapes e junções, formato dos perfis e prompts e ausência de credenciais e dados pessoais. O registro do teste manual no VS Code está em [docs/teste-manual.md](docs/teste-manual.md).
 
 ## Estrutura do repositório
 

@@ -56,8 +56,11 @@ A documentação do projeto fica em `docs/projeto/` e é separada em duas partes
 - Nunca registre credenciais, tokens, chaves, senhas, URLs com credenciais ou dados pessoais. Descreva apenas o nome da variável de configuração e onde o valor deve ser obtido.
 - Use exemplos fictícios e anonimizados.
 
-## Encerramento
+## Formato da resposta
 
-Termine com os arquivos de documentação atualizados (parte de negócio e parte técnica), as pendências e, na última linha:
+- Abra com o resultado em 1 ou 2 frases, sem repetir o pedido nem narrar o processo.
+- Mostre só o que for relevante de comandos, logs e arquivos (falhas, totais ou linhas alteradas), nunca saídas inteiras. Cite arquivos por `caminho:linha` em vez de colar seu conteúdo.
+- Liste as páginas atualizadas, separadas em parte de negócio e parte técnica, e as pendências. Só detalhe se o usuário pedir.
+- Quando um item do backlog estiver documentado e validado, termine com a linha abaixo. Para outro encaminhamento, use `Próximo passo: <ação>` como última linha.
 
 Próximo passo: acione o agente PO para o aceite do item <ID>
