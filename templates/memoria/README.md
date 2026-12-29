@@ -16,11 +16,14 @@ Leia este índice primeiro e abra somente os arquivos necessários para a tarefa
 | backend.md | dev-backend | Contexto do back-end Java/Spring Boot e pendências técnicas |
 | frontend.md | dev-frontend | Contexto do front-end web, acessibilidade e responsividade |
 | qualidade.md | qa | Estratégia de testes, cobertura, validações e achados de qualidade |
+| documentacao.md | documentador | Itens já documentados, commit base, divergências e pendências da documentação |
 | `arquivo/<arquivo>-<ano>.md` | dono do arquivo de origem | Histórico arquivado quando o arquivo passar de cerca de 300 linhas |
 
 ## Regras de uso
 
 - Todos os agentes podem ler qualquer arquivo; somente o dono escreve conteúdo no seu arquivo e nos arquivamentos dele.
+- A documentação do projeto em `docs/projeto/` (parte de negócio em `negocio/` e parte técnica em `tecnico/`) pertence ao documentador; os demais agentes apenas leem.
+- Fluxo: PO → TL → Dev → QA → Documentador → PO. Reprovação do QA volta ao Dev.
 - Quem precisar alterar a área de outro agente registra um encaminhamento e pede que o dono seja acionado.
 - Cada arquivo começa com um resumo de até 15 linhas, a data da última atualização e o commit base.
 - Use referências no formato `caminho:linha` em vez de copiar trechos longos de código.
