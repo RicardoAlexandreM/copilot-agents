@@ -21,10 +21,11 @@ $TempRoot = Join-Path ([IO.Path]::GetTempPath()) ('copilot-agents-testes-' + [gu
 $Script:Failures = New-Object System.Collections.Generic.List[string]
 $Script:Passed = 0
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
-$AgentNames = @('analista', 'dev-backend', 'dev-frontend', 'po', 'qa', 'tl')
-$PromptNames = @('analisar-projeto', 'estudar-tema', 'iniciar-projeto')
-$MemoryNames = @('README', 'arquitetura', 'backend', 'backlog', 'diagnostico', 'estudos', 'frontend', 'negocio', 'qualidade')
+$AgentNames = @('analista', 'dev-backend', 'dev-frontend', 'documentador', 'po', 'qa', 'tl')
+$PromptNames = @('analisar-projeto', 'documentar-projeto', 'estudar-tema', 'iniciar-projeto')
+$MemoryNames = @('README', 'arquitetura', 'backend', 'backlog', 'diagnostico', 'documentacao', 'estudos', 'frontend', 'negocio', 'qualidade')
 $LockRel = '.github\copilot-agents\copilot-agents.lock.json'
+$DocNames = @('README', 'negocio\README', 'negocio\funcionalidades', 'negocio\regras-de-negocio', 'tecnico\README', 'tecnico\arquitetura', 'tecnico\componentes', 'tecnico\operacao')
 
 # ---------------------------------------------------------------- utilitários
 
@@ -158,6 +159,8 @@ function Test-Installed([string]$Project, [string[]]$Agents) {
     foreach ($a in $Agents) { if (-not (Test-Path -LiteralPath (Join-Path $Project ".github\agents\$a.agent.md"))) { return $false } }
     foreach ($p in $PromptNames) { if (-not (Test-Path -LiteralPath (Join-Path $Project ".github\prompts\$p.prompt.md"))) { return $false } }
     foreach ($m in $MemoryNames) { if (-not (Test-Path -LiteralPath (Join-Path $Project ".github\copilot-agents\memoria\$m.md"))) { return $false } }
+    $docsExpected = $Agents -contains 'documentador'
+    foreach ($d in $DocNames) { if ((Test-Path -LiteralPath (Join-Path $Project "docs\projeto\$d.md")) -ne $docsExpected) { return $false } }
     return (Test-Path -LiteralPath (Join-Path $Project $LockRel))
 }
 
@@ -178,7 +181,7 @@ try {
     $empty = New-TempDir 'proj-vazio'
     $r = Invoke-Ca $cat @('install', '-Project', $empty)
     Assert-Equal 0 $r.Code 'install em projeto vazio retorna 0' $r.Out
-    Assert-True (Test-Installed $empty $AgentNames) 'todos os perfis, prompts, memória e lock instalados'
+    Assert-True (Test-Installed $empty $AgentNames) 'todos os perfis, prompts, memória, documentação e lock instalados'
 
     $existing = New-TempDir 'proj-existente'
     Write-TextFile (Join-Path $existing 'src\app.txt') "aplicacao de exemplo`n"
@@ -197,7 +200,8 @@ try {
     Assert-True (-not ($lock.files.PSObject.Properties.Name -match 'meu-agente|memoria|copilot-instructions')) 'lock não inclui memória nem arquivos não gerenciados'
     Assert-Equal 1 $lock.schema 'lock com esquema 1'
     Assert-True ($lock.revision -match '^[0-9a-f]{40}$') 'lock registra a revisão de origem'
-    Assert-Equal 9 @($lock.files.PSObject.Properties).Count 'lock registra 6 perfis e 3 prompts'
+    Assert-Equal 11 @($lock.files.PSObject.Properties).Count 'lock registra 7 perfis e 4 prompts'
+    Assert-True (-not ($lock.files.PSObject.Properties.Name -match '^docs/')) 'lock não inclui a documentação do projeto'
     Assert-Equal 'agente do projeto' ((Get-Content -LiteralPath (Join-Path $existing '.github\agents\meu-agente.agent.md'))[1] -replace '^description: ', '') 'agente não gerenciado preservado'
 
     Write-Section '1b. Seleção parcial de perfis'
@@ -206,7 +210,7 @@ try {
     Assert-Equal 0 $r.Code 'install -Agent po,qa retorna 0' $r.Out
     Assert-True ((Test-Path (Join-Path $partial '.github\agents\po.agent.md')) -and (Test-Path (Join-Path $partial '.github\agents\qa.agent.md'))) 'perfis selecionados instalados'
     Assert-True (-not (Test-Path (Join-Path $partial '.github\agents\tl.agent.md'))) 'perfis não selecionados ausentes'
-    Assert-True (Test-Installed $partial @('po', 'qa')) 'os três prompts e toda a memória instalados no subconjunto'
+    Assert-True (Test-Installed $partial @('po', 'qa')) 'todos os prompts e toda a memória instalados no subconjunto, sem docs/projeto'
     Assert-True ($r.Out -match 'analisar-projeto' -and $r.Out -match '-Agent tl') 'orienta instalar o TL antes de /analisar-projeto'
     Assert-Equal 'po,qa' ((@((Read-Lock $partial).agents) | Sort-Object) -join ',') 'lock registra somente o subconjunto'
 
@@ -226,6 +230,17 @@ try {
         }
         Assert-True ($bad.Count -eq 0) "modelo $m.md sem conteúdo de projeto" ($bad -join ' | ')
     }
+
+    foreach ($d in $DocNames) {
+        $tpl = Join-Path $RepoRoot "templates\documentacao\$d.md"
+        Assert-Equal (Get-Sha $tpl) (Get-Sha (Join-Path $empty "docs\projeto\$d.md")) "documentação $d.md idêntica ao modelo"
+        $bad = @()
+        foreach ($line in [IO.File]::ReadAllLines($tpl, $Utf8)) {
+            if (-not ($line -match '^\s*$' -or $line -match '^#{1,6} ' -or $line -match '^<!--.*-->$' -or $line -match '^- \*\*[^*]+:\*\*\s*$' -or $line -match '^- \[[^\]]+\]\([a-z0-9/._-]+\.md\)$')) { $bad += $line }
+        }
+        Assert-True ($bad.Count -eq 0) "modelo de documentação $d.md sem conteúdo de projeto" ($bad -join ' | ')
+    }
+    Assert-True ((Test-Path (Join-Path $empty 'docs\projeto\negocio')) -and (Test-Path (Join-Path $empty 'docs\projeto\tecnico'))) 'documentação separada em parte de negócio e parte técnica'
 
     Write-Section '3. Reinstalação idempotente'
     $snap = Get-Snapshot (Join-Path $empty '.github')
@@ -298,6 +313,11 @@ try {
         $r = Invoke-Ca $cat @('install', '-Project', $j2)
         Assert-True ($r.Code -eq 1 -and @(Get-ChildItem -LiteralPath $outside -Force -Recurse).Count -eq 0) 'junção em .github\agents recusada sem gravar no destino' $r.Out
     } else { Assert-True $false 'criar junção para o teste' }
+    $j3 = New-TempDir 'proj-juncao-docs'
+    if (New-Junction (Join-Path $j3 'docs') $outside) {
+        $r = Invoke-Ca $cat @('install', '-Project', $j3)
+        Assert-True ($r.Code -eq 1 -and @(Get-ChildItem -LiteralPath $outside -Force -Recurse).Count -eq 0) 'junção em docs recusada sem gravar no destino' $r.Out
+    } else { Assert-True $false 'criar junção para o teste' }
     $realProj = New-TempDir 'proj-real'
     $linkProj = Join-Path $TempRoot 'proj-link'
     if (New-Junction $linkProj $realProj) {
@@ -344,12 +364,19 @@ try {
     Write-TextFile (Join-Path $projBlock '.github\prompts\novo-comando.prompt.md') "conteudo local nao gerenciado`n"
     Add-Line (Join-Path $projBlock '.github\agents\tl.agent.md') 'ajuste local'
     Remove-Item -LiteralPath (Join-Path $projU '.github\copilot-agents\memoria\estudos.md')
+    $regras = Join-Path $projU 'docs\projeto\negocio\regras-de-negocio.md'
+    Add-Line $regras '- RN-1: pedido ficticio precisa de descricao.'
+    $regrasHash = Get-Sha $regras
+    Remove-Item -LiteralPath (Join-Path $projU 'docs\projeto\tecnico\operacao.md')
+    $r = Invoke-Ca $catU @('status', '-Project', $projU)
+    Assert-True ($r.Out -match 'preenchida\s+docs/projeto/negocio/regras-de-negocio\.md' -and $r.Out -match 'ausente\s+docs/projeto/tecnico/operacao\.md') 'status mostra documentação preenchida e ausente' $r.Out
 
-    Publish-RemoteVersion $envU '1.1.0' {
+    Publish-RemoteVersion $envU '1.2.0' {
         param($seed)
-        Add-Line (Join-Path $seed 'templates\agents\po.agent.md') 'Linha adicionada na versão 1.1.0.'
-        Add-Line (Join-Path $seed 'templates\agents\tl.agent.md') 'Linha adicionada na versão 1.1.0.'
+        Add-Line (Join-Path $seed 'templates\agents\po.agent.md') 'Linha adicionada na versão 1.2.0.'
+        Add-Line (Join-Path $seed 'templates\agents\tl.agent.md') 'Linha adicionada na versão 1.2.0.'
         Add-Line (Join-Path $seed 'templates\memoria\negocio.md') '## Seção nova do modelo'
+        Add-Line (Join-Path $seed 'templates\documentacao\negocio\regras-de-negocio.md') '## Seção nova do modelo'
         Write-TextFile (Join-Path $seed 'templates\prompts\novo-comando.prompt.md') "---`nname: novo-comando`ndescription: Comando novo de teste`nagent: po`n---`nCorpo do comando novo.`n"
     }
     $remoteHead = Get-GitText $envU.Seed @('rev-parse', 'HEAD')
@@ -358,8 +385,9 @@ try {
 
     $r = Invoke-Ca $catU @('update', '-Project', $projU, '-Check')
     Assert-Equal 10 $r.Code 'update -Check com novidade retorna 10' $r.Out
-    Assert-True ($r.Out -match '1\.1\.0' -and $r.Out -match 'po\.agent\.md' -and $r.Out -match 'novo-comando' -and $r.Out -match 'Mudança simulada') 'lista mudanças e notas do changelog' $r.Out
+    Assert-True ($r.Out -match '1\.2\.0' -and $r.Out -match 'po\.agent\.md' -and $r.Out -match 'novo-comando' -and $r.Out -match 'Mudança simulada') 'lista mudanças e notas do changelog' $r.Out
     Assert-True ($r.Out -match 'memoria/negocio\.md') 'informa mudança de modelo de memória não aplicada' $r.Out
+    Assert-True ($r.Out -match 'docs/projeto/negocio/regras-de-negocio\.md' -and $r.Out -match 'criar \(documentação\): docs/projeto/tecnico/operacao\.md') 'informa modelo de documentação não aplicado e documentação ausente a criar' $r.Out
     Assert-True ((Test-SameSnapshot $snapU (Get-Snapshot $projU)) -and (Get-GitText $catU @('rev-parse', 'HEAD')) -eq $headBefore) 'update -Check não grava no projeto nem altera o checkout'
 
     $r = Invoke-Ca $catU @('update', '-Project', $projU) @('n')
@@ -377,8 +405,10 @@ try {
     Assert-Equal $negocioHash (Get-Sha $negocio) 'memória preenchida preservada no update'
     Assert-True (Test-Path (Join-Path $projU '.github\copilot-agents\memoria\estudos.md')) 'memória ausente criada no update'
     Assert-True (Test-Path $userAgent) 'arquivo não gerenciado preservado no update'
+    Assert-Equal $regrasHash (Get-Sha $regras) 'documentação preenchida preservada no update'
+    Assert-True (Test-Path (Join-Path $projU 'docs\projeto\tecnico\operacao.md')) 'documentação ausente criada no update'
     $lockAfter = Read-Lock $projU
-    Assert-True ($lockAfter.version -eq '1.1.0' -and $lockAfter.revision -eq $remoteHead) 'lock com nova versão e revisão'
+    Assert-True ($lockAfter.version -eq '1.2.0' -and $lockAfter.revision -eq $remoteHead) 'lock com nova versão e revisão'
     $changedOnly = $true
     foreach ($k in $snapU.Keys) {
         $isManaged = $k -match '^\.github\\(agents\\(po|tl)\.agent\.md|copilot-agents\\copilot-agents\.lock\.json)$'
@@ -391,11 +421,14 @@ try {
     Assert-Equal 0 $r.Code 'após atualizar, update -Check retorna 0' $r.Out
     $snapAgain = Get-Snapshot $projU
     $r = Invoke-Ca $catU @('install', '-Project', $projU)
-    Assert-True ($r.Code -eq 0 -and (Test-SameSnapshot $snapAgain (Get-Snapshot $projU))) 'reinstalação após update preserva memória e lock'
+    Assert-True ($r.Code -eq 0 -and (Test-SameSnapshot $snapAgain (Get-Snapshot $projU))) 'reinstalação após update preserva memória, documentação e lock'
 
+    $r = Invoke-Ca $catU @('update', '-Project', $projSub, '-Check')
+    Assert-True ($r.Out -match 'não instalados' -and $r.Out -match 'documentador' -and $r.Out -match '-Agent ') 'update informa perfis do catálogo não instalados' $r.Out
     $r = Invoke-Ca $catU @('update', '-Project', $projSub, '-Yes')
     Assert-Equal 0 $r.Code 'update -Yes do subconjunto retorna 0' $r.Out
     Assert-True (-not (Test-Path (Join-Path $projSub '.github\agents\tl.agent.md')) -and ((@((Read-Lock $projSub).agents)) -join ',') -eq 'po') 'update preserva o subconjunto instalado'
+    Assert-True (-not (Test-Path (Join-Path $projSub 'docs'))) 'update sem documentador não cria docs/projeto'
 
     Write-Section '8b. Bloqueios e confirmação separada de -Force'
     $tlBlock = Join-Path $projBlock '.github\agents\tl.agent.md'
@@ -419,7 +452,7 @@ try {
     $envV = New-Env 'v'
     $projV = New-TempDir 'proj-clone'
     Assert-Equal 0 (Invoke-Ca $envV.Catalog @('install', '-Project', $projV)).Code 'instalação base'
-    Publish-RemoteVersion $envV '1.0.1' { param($seed) Add-Line (Join-Path $seed 'templates\agents\qa.agent.md') 'Linha 1.0.1.' }
+    Publish-RemoteVersion $envV '1.2.1' { param($seed) Add-Line (Join-Path $seed 'templates\agents\qa.agent.md') 'Linha 1.0.1.' }
     Add-Line (Join-Path $envV.Catalog 'README.md') 'alteracao local no clone'
     $snapV = Get-Snapshot $projV
     $r = Invoke-Ca $envV.Catalog @('update', '-Project', $projV, '-Yes')
@@ -461,7 +494,16 @@ try {
         $text = [IO.File]::ReadAllText((Join-Path $RepoRoot "templates\agents\$a.agent.md"), $Utf8)
         Assert-True ($text.TrimEnd().EndsWith('Próximo passo: acione o agente QA para o item <ID>')) "$a conclui com o encaminhamento ao QA"
     }
-    $expectAgent = @{ 'analisar-projeto' = 'tl'; 'iniciar-projeto' = 'analista'; 'estudar-tema' = 'analista' }
+    $doc = [IO.File]::ReadAllText((Join-Path $RepoRoot 'templates\agents\documentador.agent.md'), $Utf8)
+    Assert-True ($doc.TrimEnd().EndsWith('Próximo passo: acione o agente PO para o aceite do item <ID>')) 'documentador conclui com o encaminhamento ao PO'
+    foreach ($term in 'docs/projeto/negocio/regras-de-negocio.md', 'docs/projeto/tecnico/', 'depois que o QA aprova', 'Não altere código', 'Commit base', 'git diff') {
+        Assert-True ($doc -match [regex]::Escape($term)) "documentador cobre '$term'"
+    }
+    $qaText = [IO.File]::ReadAllText((Join-Path $RepoRoot 'templates\agents\qa.agent.md'), $Utf8)
+    Assert-True ($qaText -match [regex]::Escape('Próximo passo: acione o agente documentador para o item <ID>')) 'QA encaminha a aprovação ao documentador'
+    $poText = [IO.File]::ReadAllText((Join-Path $RepoRoot 'templates\agents\po.agent.md'), $Utf8)
+    Assert-True ($poText -match [regex]::Escape('QA → Documentador → PO') -and $poText -match 'documentacao\.md') 'PO só aceita depois da documentação'
+    $expectAgent = @{ 'documentar-projeto' = 'documentador'; 'analisar-projeto' = 'tl'; 'iniciar-projeto' = 'analista'; 'estudar-tema' = 'analista' }
     foreach ($p in $PromptNames) {
         $fm = Get-Fm (Join-Path $RepoRoot "templates\prompts\$p.prompt.md")
         Assert-True ($null -ne $fm) "$p.prompt.md tem frontmatter YAML"
@@ -484,6 +526,15 @@ try {
         Assert-True ($estudo -match [regex]::Escape($term)) "estudar-tema cobre '$term'"
     }
 
+    $docPrompt = [IO.File]::ReadAllText((Join-Path $RepoRoot 'templates\prompts\documentar-projeto.prompt.md'), $Utf8)
+    foreach ($term in 'Parte de negócio', 'Parte técnica', 'regras de negócio', 'git diff', 'documentacao.md', 'Não altere código') {
+        Assert-True ($docPrompt -match [regex]::Escape($term)) "documentar-projeto cobre '$term'"
+    }
+
+    foreach ($rel in 'templates\agents\documentador.agent.md', 'templates\prompts\documentar-projeto.prompt.md') {
+        $txt = [IO.File]::ReadAllText((Join-Path $RepoRoot $rel), $Utf8)
+        Assert-True ($txt -notmatch '(?<![/.\w])`memoria/') "$rel usa caminhos de memória a partir da raiz (.github/copilot-agents/memoria)"
+    }
     Write-Section '11. Ausência de credenciais, tokens e dados pessoais'
     $patterns = [ordered]@{
         'token do GitHub'       = '(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,})'

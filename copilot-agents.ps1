@@ -39,6 +39,8 @@ $Script:NamePattern = '^[a-z0-9]+(-[a-z0-9]+)*$'
 $Script:ManagedPattern = '^\.github/(agents/[a-z0-9]+(-[a-z0-9]+)*\.agent\.md|prompts/[a-z0-9]+(-[a-z0-9]+)*\.prompt\.md)$'
 $Script:LockRel = '.github/copilot-agents/copilot-agents.lock.json'
 $Script:MemRel = '.github/copilot-agents/memoria'
+$Script:DocRel = 'docs/projeto'
+$Script:DocAgent = 'documentador'
 $Script:Utf8 = New-Object System.Text.UTF8Encoding($false)
 
 # ---------------------------------------------------------------- utilitários
@@ -122,7 +124,7 @@ function Get-RootPrefix([string]$Root) {
 }
 
 function Assert-SafeTarget([string]$Root, [string]$Rel) {
-    if ($Rel -notmatch '^\.github(/[A-Za-z0-9][A-Za-z0-9._-]*)+$' -or $Rel -match '(^|/)\.\.?(/|$)') {
+    if ($Rel -notmatch '^(\.github|docs/projeto)(/[A-Za-z0-9][A-Za-z0-9._-]*)+$' -or $Rel -match '(^|/)\.\.?(/|$)') {
         Stop-Ca 1 "Caminho fora do permitido: $Rel"
     }
     $prefix = Get-RootPrefix $Root
@@ -251,11 +253,14 @@ function New-Catalog {
         Agents    = New-Object System.Collections.Specialized.OrderedDictionary
         Prompts   = New-Object System.Collections.Specialized.OrderedDictionary
         Memoria   = New-Object System.Collections.Specialized.OrderedDictionary
+        Documentacao = New-Object System.Collections.Specialized.OrderedDictionary
         Changelog = $null
     }
 }
 
 function Add-CatalogEntry($Catalog, [string]$Path, [byte[]]$Bytes) {
+    $d = [regex]::Match($Path, '^templates/documentacao/((?:[a-z0-9]+(?:-[a-z0-9]+)*/)?(?:README|[a-z0-9]+(?:-[a-z0-9]+)*))\.md$')
+    if ($d.Success) { $Catalog.Documentacao[$d.Groups[1].Value] = $Bytes; return }
     $m = [regex]::Match($Path, '^templates/(agents|prompts|memoria)/([^/]+?)(\.agent\.md|\.prompt\.md|\.md)$')
     if (-not $m.Success) { return }
     $kind = $m.Groups[1].Value; $name = $m.Groups[2].Value; $ext = $m.Groups[3].Value
@@ -279,6 +284,14 @@ function Get-CatalogFromDisk {
         if (-not (Test-Path -LiteralPath $dir)) { continue }
         foreach ($f in (Get-ChildItem -LiteralPath $dir -File | Sort-Object Name)) {
             Add-CatalogEntry $c "templates/$sub/$($f.Name)" ([System.IO.File]::ReadAllBytes($f.FullName))
+        }
+    }
+    $docDir = Join-Path $Script:CatalogRoot 'templates\documentacao'
+    if (Test-Path -LiteralPath $docDir) {
+        $prefix = $Script:CatalogRoot.TrimEnd('\') + '\'
+        foreach ($f in (Get-ChildItem -LiteralPath $docDir -File -Recurse | Sort-Object FullName)) {
+            $rel = $f.FullName.Substring($prefix.Length) -replace '\\', '/'
+            Add-CatalogEntry $c $rel ([System.IO.File]::ReadAllBytes($f.FullName))
         }
     }
     $c.Revision = Get-LocalRevision
@@ -438,18 +451,32 @@ function Get-Plan([string]$Root, $Lock, $Catalog, [string[]]$AgentSet) {
         $action = if ($null -eq $cur) { 'criar-memoria' } else { 'preservar-memoria' }
         $items.Add([pscustomobject]@{ Kind = 'memoria'; Rel = $rel; Bytes = $Catalog.Memoria[$m]; New = $new; Current = $cur; LockHash = $null; Action = $action })
     }
+    # A documentação do projeto só é criada quando o Documentador está (ou será) instalado,
+    # e, como a memória, nunca é sobrescrita.
+    $known = @($AgentSet)
+    if ($Lock.Status -eq 'valido') { $known += @($Lock.Agents) }
+    if ($known -contains $Script:DocAgent -and $Catalog.Agents.Contains($Script:DocAgent)) {
+        foreach ($d in $Catalog.Documentacao.Keys) {
+            $rel = "$($Script:DocRel)/$d.md"
+            $new = Get-Sha256 $Catalog.Documentacao[$d]
+            $cur = Get-TargetHash $Root $rel
+            $action = if ($null -eq $cur) { 'criar-memoria' } else { 'preservar-memoria' }
+            $items.Add([pscustomobject]@{ Kind = 'documentacao'; Rel = $rel; Bytes = $Catalog.Documentacao[$d]; New = $new; Current = $cur; LockHash = $null; Action = $action })
+        }
+    }
     return , $items
 }
 
-function Get-ActionLabel([string]$Action) {
+function Get-ActionLabel([string]$Action, [string]$Kind = '') {
+    $what = if ($Kind -eq 'documentacao') { 'documentação' } else { 'memória' }
     switch ($Action) {
         'criar' { 'criar' }
         'igual' { 'sem mudança' }
         'atualizar' { 'atualizar' }
         'modificado' { 'conflito: modificado localmente' }
         'nao-gerenciado' { 'conflito: arquivo existente não gerenciado' }
-        'criar-memoria' { 'criar (memória)' }
-        'preservar-memoria' { 'preservar (memória existente)' }
+        'criar-memoria' { "criar ($what)" }
+        'preservar-memoria' { "preservar ($what existente)" }
         default { $Action }
     }
 }
@@ -539,6 +566,9 @@ function Invoke-List {
     Write-Info ''
     Write-Info "Memória ($($Script:MemRel)):"
     foreach ($m in $c.Memoria.Keys) { Write-Info "  $m.md" }
+    Write-Info ''
+    Write-Info "Documentação do projeto ($($Script:DocRel), criada com o perfil $($Script:DocAgent)):"
+    foreach ($d in $c.Documentacao.Keys) { Write-Info "  $d.md" }
     return 0
 }
 
@@ -610,6 +640,18 @@ function Invoke-Status {
         else { $s = 'preenchida' }
         Write-Info ("  {0,-11} {1}" -f $s, $rel)
     }
+    if ($lock.Agents -contains $Script:DocAgent) {
+        Write-Info ''
+        Write-Info "Documentação ($($Script:DocRel)):"
+        foreach ($d in $catalog.Documentacao.Keys) {
+            $rel = "$($Script:DocRel)/$d.md"
+            $cur = Get-TargetHash $root $rel
+            if ($null -eq $cur) { $s = 'ausente'; $pending++ }
+            elseif ($cur -eq (Get-Sha256 $catalog.Documentacao[$d])) { $s = 'modelo' }
+            else { $s = 'preenchida' }
+            Write-Info ("  {0,-11} {1}" -f $s, $rel)
+        }
+    }
     if ($pending -gt 0) { Write-Info ''; Write-Info "$pending item(ns) ausente(s) ou modificado(s). Ausências podem ser restauradas com 'install'." }
     return 0
 }
@@ -661,7 +703,7 @@ function Invoke-Update {
     if ($changes.Count -gt 0) {
         Write-Info ''
         Write-Info 'Mudanças a aplicar:'
-        foreach ($c in $changes) { Write-Info "  - $(Get-ActionLabel $c.Action): $($c.Rel)" }
+        foreach ($c in $changes) { Write-Info "  - $(Get-ActionLabel $c.Action $c.Kind): $($c.Rel)" }
     }
     if ($blockedManaged.Count -gt 0) {
         Write-Info ''
@@ -675,8 +717,14 @@ function Invoke-Update {
     }
     if ($memNotes.Count -gt 0) {
         Write-Info ''
-        Write-Info 'Modelos de memória diferentes da memória existente (a memória não será alterada):'
+        Write-Info 'Modelos de memória ou documentação diferentes do conteúdo existente (o conteúdo existente não será alterado):'
         foreach ($c in $memNotes) { Write-Info "  - $($c.Rel)" }
+    }
+    $notInstalled = @($catalog.Agents.Keys | Where-Object { $lock.Agents -notcontains $_ })
+    if ($notInstalled.Count -gt 0) {
+        Write-Info ''
+        Write-Info "Perfis do catálogo não instalados neste projeto (o update não os adiciona): $($notInstalled -join ', ')"
+        Write-Info "  Para instalar: .\copilot-agents.ps1 install -Project `"$root`" -Agent $($notInstalled -join ',')"
     }
     if ($removed.Count -gt 0) {
         Write-Info ''
