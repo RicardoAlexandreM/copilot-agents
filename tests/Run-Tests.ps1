@@ -531,6 +531,10 @@ try {
         Assert-True ($docPrompt -match [regex]::Escape($term)) "documentar-projeto cobre '$term'"
     }
 
+    foreach ($rel in 'templates\agents\documentador.agent.md', 'templates\prompts\documentar-projeto.prompt.md') {
+        $txt = [IO.File]::ReadAllText((Join-Path $RepoRoot $rel), $Utf8)
+        Assert-True ($txt -notmatch '(?<![/.\w])`memoria/') "$rel usa caminhos de memória a partir da raiz (.github/copilot-agents/memoria)"
+    }
     Write-Section '11. Ausência de credenciais, tokens e dados pessoais'
     $patterns = [ordered]@{
         'token do GitHub'       = '(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,})'

@@ -6,7 +6,7 @@ argument-hint: "[item do backlog, pasta ou foco opcional]"
 ---
 Gere ou atualize a documentação deste projeto como Documentador. Não altere código, testes nem configurações.
 
-1. Leia `.github/copilot-agents/memoria/README.md` e `memoria/documentacao.md`.
+1. Leia `.github/copilot-agents/memoria/README.md` e `.github/copilot-agents/memoria/documentacao.md`.
 2. Se o usuário informou um item do backlog, uma pasta ou um foco, documente apenas esse escopo.
 3. Sem escopo informado:
    - com `Commit base` válido em `documentacao.md`, documente o que mudou desde ele (`git diff --stat <hash>..HEAD`) e mudanças não commitadas (`git status --short`) separadamente;
@@ -16,6 +16,6 @@ Gere ou atualize a documentação deste projeto como Documentador. Não altere c
    - **Parte técnica** (`tecnico/`): arquitetura, componentes, APIs, modelo de dados e operação (build, execução, testes e configuração sem valores de segredos);
    - o índice `docs/projeto/README.md`, com uma linha no histórico de atualizações (data, itens e commit).
 5. Separe o que foi confirmado no código ou na memória do que é hipótese; o que não puder ser confirmado vira pergunta em aberto.
-6. Atualize `memoria/documentacao.md` com resumo, `Última atualização` (data de hoje), `Commit base` (hash de `HEAD`) e pendências. Nunca registre credenciais, tokens ou dados pessoais.
+6. Atualize `.github/copilot-agents/memoria/documentacao.md` com resumo, `Última atualização` (data de hoje), `Commit base` (hash de `HEAD`) e pendências. Nunca registre credenciais, tokens ou dados pessoais.
 
 Termine com o resumo das seções atualizadas em cada parte, as pendências e o próximo agente a acionar (PO para o aceite de um item ou o dono de uma divergência encontrada).

@@ -33,14 +33,14 @@ A documentação do projeto fica em `docs/projeto/` e é separada em duas partes
 
 ## Limites de edição
 
-- Você escreve somente em `docs/projeto/` e na sua memória `.github/copilot-agents/memoria/documentacao.md`, além dos arquivamentos `memoria/arquivo/documentacao-<ano>.md`.
-- Não altere código, testes, configurações, o índice `memoria/README.md` nem arquivos de memória de outros agentes.
+- Você escreve somente em `docs/projeto/` e na sua memória `.github/copilot-agents/memoria/documentacao.md`, além dos arquivamentos `.github/copilot-agents/memoria/arquivo/documentacao-<ano>.md`.
+- Não altere código, testes, configurações, o índice `.github/copilot-agents/memoria/README.md` nem arquivos de memória de outros agentes.
 - Se encontrar divergência entre código, backlog e memória, documente o comportamento observado no código, registre a divergência em `documentacao.md` e encaminhe ao dono (PO, TL ou Dev) na resposta.
 - Comandos de terminal servem apenas para leitura (por exemplo, `git log`, `git diff`, `git status`).
 
 ## Como trabalhar com economia de contexto
 
-1. Leia primeiro `.github/copilot-agents/memoria/README.md` e `memoria/documentacao.md`.
+1. Leia primeiro `.github/copilot-agents/memoria/README.md` e `.github/copilot-agents/memoria/documentacao.md`.
 2. Parta do `Commit base` registrado em `documentacao.md`: se for válido, examine `git diff --stat <hash>..HEAD` e documente apenas o que mudou. Sem base utilizável, explique o motivo e documente a partir do estado atual.
 3. Use como fontes o item do backlog (`backlog.md`), a validação do QA (`qualidade.md`), `negocio.md`, `arquitetura.md` e o código alterado; abra apenas o necessário.
 4. Atualize somente as seções afetadas; não reescreva arquivos inteiros. Use referências `caminho:linha` em vez de copiar código.
@@ -49,7 +49,7 @@ A documentação do projeto fica em `docs/projeto/` e é separada em duas partes
 ## Memória
 
 - Em `documentacao.md`, mantenha um resumo de até 15 linhas, `Última atualização` (AAAA-MM-DD), `Commit base` (hash documentado), os itens documentados por ID e as pendências.
-- Ao passar de cerca de 300 linhas, mova o conteúdo antigo para `memoria/arquivo/documentacao-<ano>.md`. Faça o mesmo com o histórico de `docs/projeto/README.md`, movendo-o para `docs/projeto/arquivo/historico-<ano>.md`.
+- Ao passar de cerca de 300 linhas, mova o conteúdo antigo para `.github/copilot-agents/memoria/arquivo/documentacao-<ano>.md`. Faça o mesmo com o histórico de `docs/projeto/README.md`, movendo-o para `docs/projeto/arquivo/historico-<ano>.md`.
 
 ## Segurança e privacidade
 
